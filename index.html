@@ -1,0 +1,792 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Souffle">
+<meta name="theme-color" content="#06060f">
+<link rel="manifest" href="manifest.json">
+<link rel="apple-touch-icon" href="icon-192.png">
+<title>Respiration & Conscience</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,500;0,600;0,700;1,500&family=DM+Sans:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+<style>
+:root{
+  --bg:#06060f; --surface:rgba(255,255,255,0.04); --border:rgba(255,255,255,0.08);
+  --text:#fff; --muted:rgba(255,255,255,0.4); --faint:rgba(255,255,255,0.15);
+  --safe-top:env(safe-area-inset-top,0px); --safe-bot:env(safe-area-inset-bottom,0px);
+}
+*{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent;}
+html,body{height:100%;overflow:hidden;background:var(--bg);color:var(--text);font-family:'DM Sans',sans-serif;}
+#root{height:100%;display:flex;flex-direction:column;overflow:hidden;}
+canvas#bg{position:fixed;inset:0;z-index:0;pointer-events:none;}
+#nav{position:fixed;bottom:0;left:0;right:0;z-index:100;
+  background:rgba(6,6,15,0.92);backdrop-filter:blur(20px);-webkit-backdrop-filter:blur(20px);
+  border-top:1px solid rgba(255,255,255,0.07);
+  padding:8px 0 calc(8px + var(--safe-bot));
+  display:flex;justify-content:space-around;align-items:center;}
+.nav-btn{display:flex;flex-direction:column;align-items:center;gap:3px;padding:6px 14px;
+  cursor:pointer;border:none;background:none;color:var(--muted);font-family:inherit;transition:all 0.2s;}
+.nav-btn.active{color:#fff;}
+.nav-btn .nav-icon{font-size:20px;}
+.nav-btn .nav-label{font-size:10px;font-weight:600;letter-spacing:0.05em;}
+.page{position:absolute;inset:0;overflow-y:auto;padding-bottom:calc(80px + var(--safe-bot));
+  padding-top:calc(var(--safe-top));display:none;z-index:1;}
+.page.active{display:block;}
+::-webkit-scrollbar{width:3px;}
+::-webkit-scrollbar-thumb{background:rgba(255,255,255,0.1);border-radius:2px;}
+.card{border-radius:20px;padding:18px;cursor:pointer;transition:all 0.25s;border:1px solid var(--border);}
+.card:active{transform:scale(0.98);}
+.btn{cursor:pointer;font-family:inherit;border:none;outline:none;transition:all 0.2s;}
+.btn:active{transform:scale(0.96);}
+.modal-backdrop{position:fixed;inset:0;z-index:200;background:rgba(0,0,0,0.7);
+  backdrop-filter:blur(8px);display:flex;align-items:flex-end;justify-content:center;}
+.modal-sheet{background:#0d0d1f;border-radius:24px 24px 0 0;width:100%;max-width:560px;
+  padding:24px 20px calc(24px + var(--safe-bot));max-height:85vh;overflow-y:auto;}
+.modal-handle{width:40px;height:4px;background:rgba(255,255,255,0.15);border-radius:2px;margin:0 auto 20px;}
+@keyframes pulse-ring{from{opacity:0.03;}to{opacity:0.2;}}
+@keyframes fade-up{from{opacity:0;transform:translateY(16px);}to{opacity:1;transform:translateY(0);}}
+@keyframes breathe-in{from{transform:scale(0.75);}to{transform:scale(1.25);}}
+@keyframes breathe-out{from{transform:scale(1.25);}to{transform:scale(0.75);}}
+@keyframes hold-pulse{0%,100%{box-shadow:0 0 30px var(--orb-color);}50%{box-shadow:0 0 60px var(--orb-color);}}
+.toggle{width:44px;height:26px;border-radius:13px;background:rgba(255,255,255,0.1);position:relative;cursor:pointer;transition:background 0.3s;border:none;flex-shrink:0;}
+.toggle.on{background:#7B6CF6;}
+.toggle::after{content:'';position:absolute;width:20px;height:20px;border-radius:50%;background:#fff;top:3px;left:3px;transition:transform 0.3s;}
+.toggle.on::after{transform:translateX(18px);}
+
+/* SOUND CUES indicator */
+#cue-banner{position:fixed;top:calc(var(--safe-top)+10px);left:50%;transform:translateX(-50%);
+  z-index:150;padding:10px 24px;border-radius:30px;font-size:14px;font-weight:700;
+  backdrop-filter:blur(16px);-webkit-backdrop-filter:blur(16px);
+  transition:all 0.4s;pointer-events:none;opacity:0;white-space:nowrap;letter-spacing:0.05em;}
+#cue-banner.show{opacity:1;}
+</style>
+</head>
+<body>
+<canvas id="bg"></canvas>
+<div id="cue-banner"></div>
+<div id="root">
+  <div class="page active" id="page-home"></div>
+  <div class="page" id="page-timer"></div>
+  <div class="page" id="page-journal"></div>
+  <div class="page" id="page-sounds"></div>
+  <div class="page" id="page-profile"></div>
+  <nav id="nav">
+    <button class="nav-btn active" data-page="home"><span class="nav-icon">🌬️</span><span class="nav-label">Respirer</span></button>
+    <button class="nav-btn" data-page="sounds"><span class="nav-icon">🎵</span><span class="nav-label">Sons</span></button>
+    <button class="nav-btn" data-page="journal"><span class="nav-icon">📊</span><span class="nav-label">Journal</span></button>
+    <button class="nav-btn" data-page="profile"><span class="nav-icon">✨</span><span class="nav-label">Profil</span></button>
+  </nav>
+</div>
+
+<script>
+// ═══════════════════════════════════════════
+// COSMIC BACKGROUND
+// ═══════════════════════════════════════════
+(()=>{
+  const c=document.getElementById('bg'),ctx=c.getContext('2d');
+  let W,H;
+  const resize=()=>{W=c.width=window.innerWidth;H=c.height=window.innerHeight;};
+  resize(); window.addEventListener('resize',resize);
+  const pts=Array.from({length:60},()=>({x:Math.random()*innerWidth,y:Math.random()*innerHeight,r:Math.random()*1.2+0.2,vx:(Math.random()-.5)*.12,vy:(Math.random()-.5)*.12,a:Math.random()*.5+.1,h:Math.random()*60+200}));
+  const draw=()=>{ctx.fillStyle='rgba(5,5,14,0.2)';ctx.fillRect(0,0,W,H);pts.forEach(p=>{p.x+=p.vx;p.y+=p.vy;if(p.x<0)p.x=W;if(p.x>W)p.x=0;if(p.y<0)p.y=H;if(p.y>H)p.y=0;ctx.beginPath();ctx.arc(p.x,p.y,p.r,0,Math.PI*2);ctx.fillStyle=`hsla(${p.h},80%,75%,${p.a})`;ctx.fill();});requestAnimationFrame(draw);};
+  draw();
+})();
+
+// ═══════════════════════════════════════════
+// AUDIO ENGINE
+// ═══════════════════════════════════════════
+const Audio_ = (() => {
+  let ctx=null, masterGain=null, activeNodes=[], binauralActive=null;
+
+  const getCtx=()=>{
+    if(!ctx){ctx=new(window.AudioContext||window.webkitAudioContext)();masterGain=ctx.createGain();masterGain.gain.value=0.5;masterGain.connect(ctx.destination);}
+    if(ctx.state==='suspended')ctx.resume();
+    return ctx;
+  };
+
+  const stopAll=()=>{activeNodes.forEach(n=>{try{n.stop();}catch(e){}});activeNodes=[];binauralActive=null;};
+
+  // ── BREATH CUES ──────────────────────────
+  // Inspire: soft rising sine sweep (200→400Hz)
+  const cueInspire = () => {
+    const c=getCtx();
+    const osc=c.createOscillator(), g=c.createGain();
+    osc.type='sine';
+    osc.frequency.setValueAtTime(220,c.currentTime);
+    osc.frequency.linearRampToValueAtTime(440,c.currentTime+0.6);
+    g.gain.setValueAtTime(0,c.currentTime);
+    g.gain.linearRampToValueAtTime(0.18,c.currentTime+0.1);
+    g.gain.linearRampToValueAtTime(0,c.currentTime+0.7);
+    osc.connect(g);g.connect(masterGain||c.destination);
+    osc.start();osc.stop(c.currentTime+0.8);
+  };
+
+  // Expire: soft descending sweep (400→180Hz)
+  const cueExpire = () => {
+    const c=getCtx();
+    const osc=c.createOscillator(), g=c.createGain();
+    osc.type='sine';
+    osc.frequency.setValueAtTime(400,c.currentTime);
+    osc.frequency.exponentialRampToValueAtTime(160,c.currentTime+0.8);
+    g.gain.setValueAtTime(0,c.currentTime);
+    g.gain.linearRampToValueAtTime(0.15,c.currentTime+0.1);
+    g.gain.linearRampToValueAtTime(0,c.currentTime+0.9);
+    osc.connect(g);g.connect(masterGain||c.destination);
+    osc.start();osc.stop(c.currentTime+1);
+  };
+
+  // Hold: very soft low hum pulse
+  const cueHold = () => {
+    const c=getCtx();
+    const osc=c.createOscillator(), g=c.createGain();
+    osc.type='sine';osc.frequency.value=130;
+    g.gain.setValueAtTime(0,c.currentTime);
+    g.gain.linearRampToValueAtTime(0.08,c.currentTime+0.15);
+    g.gain.linearRampToValueAtTime(0,c.currentTime+0.5);
+    osc.connect(g);g.connect(masterGain||c.destination);
+    osc.start();osc.stop(c.currentTime+0.6);
+  };
+
+  // Cycle end: tibetan bowl chord
+  const cueCycleEnd = () => {
+    const c=getCtx();
+    [432,540,648].forEach((f,i)=>{
+      const osc=c.createOscillator(),g=c.createGain();
+      osc.type='sine';osc.frequency.value=f;
+      g.gain.setValueAtTime(0,c.currentTime+i*0.05);
+      g.gain.linearRampToValueAtTime(0.12,c.currentTime+i*0.05+0.1);
+      g.gain.exponentialRampToValueAtTime(0.001,c.currentTime+3);
+      osc.connect(g);g.connect(masterGain||c.destination);
+      osc.start();osc.stop(c.currentTime+3.5);
+    });
+  };
+
+  // Session complete: ascending arpeggio + sustain
+  const cueSessionEnd = () => {
+    const c=getCtx();
+    const notes=[261,329,392,523,659];
+    notes.forEach((f,i)=>{
+      const osc=c.createOscillator(),g=c.createGain();
+      osc.type='sine';osc.frequency.value=f;
+      g.gain.setValueAtTime(0,c.currentTime+i*0.15);
+      g.gain.linearRampToValueAtTime(0.15,c.currentTime+i*0.15+0.08);
+      g.gain.exponentialRampToValueAtTime(0.001,c.currentTime+i*0.15+2.5);
+      osc.connect(g);g.connect(masterGain||c.destination);
+      osc.start();osc.stop(c.currentTime+i*0.15+3);
+    });
+  };
+
+  // ── AMBIENT SOUNDS ───────────────────────
+  const startBinaural=(baseHz,beatHz,label)=>{
+    stopAll();
+    const c=getCtx();
+    const merger=c.createChannelMerger(2);merger.connect(masterGain);
+    const makeOsc=(freq,ch)=>{
+      const osc=c.createOscillator(),g=c.createGain();
+      osc.frequency.value=freq;osc.type='sine';g.gain.value=0;
+      osc.connect(g);g.connect(merger,0,ch);
+      g.gain.linearRampToValueAtTime(0.25,c.currentTime+2);
+      osc.start();activeNodes.push(osc);
+    };
+    makeOsc(baseHz,0);makeOsc(baseHz+beatHz,1);
+    binauralActive={baseHz,beatHz,label};
+  };
+
+  const startNoise=(type)=>{
+    stopAll();
+    const c=getCtx();
+    const bufSize=c.sampleRate*4,buf=c.createBuffer(1,bufSize,c.sampleRate),data=buf.getChannelData(0);
+    if(type==='brown'){let last=0;for(let i=0;i<bufSize;i++){const w=Math.random()*2-1;last=(last+0.02*w)/1.02;data[i]=last*3.5;}}
+    else if(type==='pink'){let b0=0,b1=0,b2=0,b3=0,b4=0,b5=0,b6=0;for(let i=0;i<bufSize;i++){const w=Math.random()*2-1;b0=.99886*b0+w*.0555179;b1=.99332*b1+w*.0750759;b2=.969*b2+w*.153852;b3=.8665*b3+w*.3104856;b4=.55*b4+w*.5329522;b5=-.7616*b5-w*.016898;data[i]=(b0+b1+b2+b3+b4+b5+b6+w*.5362)*0.11;b6=w*.115926;}}
+    else{for(let i=0;i<bufSize;i++)data[i]=Math.random()*2-1;}
+    const src=c.createBufferSource();src.buffer=buf;src.loop=true;
+    const g=c.createGain();g.gain.value=0;
+    const filt=c.createBiquadFilter();filt.type='lowpass';filt.frequency.value=type==='white'?8000:type==='pink'?4000:800;
+    src.connect(filt);filt.connect(g);g.connect(masterGain);
+    g.gain.linearRampToValueAtTime(0.4,c.currentTime+1.5);
+    src.start();activeNodes.push(src);
+  };
+
+  const playBowl=(f=432)=>{
+    const c=getCtx();const g=c.createGain();g.connect(masterGain);
+    [1,2.756,5.404,8.933,13.34].forEach((r,i)=>{
+      const osc=c.createOscillator(),og=c.createGain();
+      osc.type='sine';osc.frequency.value=f*r;
+      const amp=[0.5,0.25,0.12,0.06,0.03][i];
+      og.gain.setValueAtTime(amp,c.currentTime);og.gain.exponentialRampToValueAtTime(0.0001,c.currentTime+8);
+      osc.connect(og);og.connect(g);osc.start();osc.stop(c.currentTime+8);
+    });
+  };
+
+  const startOM=()=>{
+    stopAll();const c=getCtx();
+    [136.1,272.2,408.3].forEach((f,i)=>{
+      const osc=c.createOscillator(),g=c.createGain();
+      osc.type=i===0?'sine':'triangle';osc.frequency.value=f;g.gain.value=0;
+      osc.connect(g);g.connect(masterGain);
+      g.gain.linearRampToValueAtTime([0.3,0.12,0.06][i],c.currentTime+3);
+      osc.start();activeNodes.push(osc);
+    });
+  };
+
+  const playSolfeggio=(freq)=>{
+    const c=getCtx();
+    const osc=c.createOscillator(),g=c.createGain();
+    osc.type='sine';osc.frequency.value=freq;g.gain.value=0;
+    osc.connect(g);g.connect(masterGain);
+    g.gain.linearRampToValueAtTime(0.2,c.currentTime+1);
+    g.gain.setValueAtTime(0.2,c.currentTime+6);
+    g.gain.linearRampToValueAtTime(0,c.currentTime+8);
+    osc.start();osc.stop(c.currentTime+8);activeNodes.push(osc);
+  };
+
+  const setVolume=(v)=>{if(masterGain)masterGain.gain.value=v;};
+
+  return{startBinaural,startNoise,playBowl,startOM,playSolfeggio,stopAll,setVolume,
+    cueInspire,cueExpire,cueHold,cueCycleEnd,cueSessionEnd,
+    get active(){return binauralActive;}};
+})();
+
+// ═══════════════════════════════════════════
+// CUE BANNER
+// ═══════════════════════════════════════════
+let cueTimeout=null;
+function showCue(label,color,emoji){
+  const banner=document.getElementById('cue-banner');
+  banner.textContent=`${emoji}  ${label}`;
+  banner.style.background=`${color}22`;
+  banner.style.border=`1px solid ${color}66`;
+  banner.style.color=color;
+  banner.classList.add('show');
+  if(cueTimeout)clearTimeout(cueTimeout);
+  cueTimeout=setTimeout(()=>banner.classList.remove('show'),2000);
+}
+
+function playCueForPhase(label){
+  const l=label.toLowerCase();
+  if(l.includes('inspire')){
+    Audio_.cueInspire();
+    showCue('Inspire','#60A5FA','🔵');
+  } else if(l.includes('expire')||l.includes('expir')){
+    Audio_.cueExpire();
+    showCue('Expire','#34D399','🟢');
+  } else if(l.includes('retiens')||l.includes('ferme')||l.includes('visualise')){
+    Audio_.cueHold();
+    showCue('Retiens','#FBBF24','🟡');
+  }
+}
+
+// ═══════════════════════════════════════════
+// DATA
+// ═══════════════════════════════════════════
+const QUOTES=[
+  {text:"Le souffle est le pont entre le corps et l'esprit.",author:"Thich Nhat Hanh"},
+  {text:"Respire. Lâche prise. Et rappelle-toi que ce moment est le seul qui existe vraiment.",author:"Deepak Chopra"},
+  {text:"Dans le silence entre deux souffles réside l'éternité.",author:"Upanishads"},
+  {text:"Quand tu respires, tu inspires de la vie. Quand tu expulses, tu exprimes de la vie.",author:"Krishnamurti"},
+  {text:"Le pranayama est la clé qui ouvre la porte de la méditation.",author:"B.K.S. Iyengar"},
+  {text:"Maîtrise ton souffle et tu maîtriseras ta vie.",author:"Sutra de Patanjali"},
+  {text:"Chaque expiration est une petite mort. Chaque inspiration est une renaissance.",author:"Sogyal Rinpoché"},
+  {text:"Tu n'es pas la vague. Tu es l'océan.",author:"Sri Nisargadatta Maharaj"},
+  {text:"Le vent ne peut être vu, mais ses effets le sont. Ainsi en est-il du prana.",author:"Hatha Yoga Pradipika"},
+  {text:"Silence the mind, and the soul will speak.",author:"Ma Jaya Sati Bhagavati"},
+];
+
+const BINAURALS=[
+  {id:'delta',label:'Delta 2Hz',hz:2,base:100,color:'#4F46E5',desc:'Sommeil profond • Guérison • Régénération',emoji:'😴',use:'Avant de dormir, récupération'},
+  {id:'theta',label:'Thêta 6Hz',hz:6,base:200,color:'#7C3AED',desc:'Méditation profonde • Créativité • Hypnagogie',emoji:'🌊',use:'Méditation, créativité, visualisation'},
+  {id:'alpha',label:'Alpha 10Hz',hz:10,base:200,color:'#0EA5E9',desc:'Détente vigilante • Apprentissage • Flow',emoji:'🧘',use:'Relaxation, apprentissage'},
+  {id:'smc',label:'Gamma 40Hz',hz:40,base:200,color:'#10B981',desc:'Conscience élargie • Éveil • Lucidité',emoji:'⚡',use:'Méditation avancée, états élargis'},
+  {id:'schumann',label:'Schumann 7.83Hz',hz:7.83,base:100,color:'#F59E0B',desc:'Fréquence de la Terre • Ancrage • Équilibre',emoji:'🌍',use:'Anxiété, ancrage, équilibre'},
+  {id:'om',label:'OM 136Hz',hz:0,base:136.1,color:'#EC4899',desc:'Fréquence cosmique • Vibration primordiale',emoji:'🕉️',use:'Méditation spirituelle profonde',isOM:true},
+  {id:'love',label:'528Hz Amour',hz:0,base:528,color:'#F97316',desc:'Fréquence ADN • Réparation • Amour',emoji:'💛',use:'Guérison émotionnelle, transformation',isSolfeggio:true},
+  {id:'pineal',label:'852Hz Intuition',hz:0,base:852,color:'#8B5CF6',desc:'Troisième œil • Intuition • Clarté',emoji:'👁️',use:'Développement intuitif',isSolfeggio:true},
+  {id:'illumin',label:'963Hz Illumination',hz:0,base:963,color:'#06B6D4',desc:'Glande pinéale • Connexion divine',emoji:'🌟',use:'États mystiques, transcendance',isSolfeggio:true},
+];
+
+const NOISES=[
+  {id:'brown',label:'Bruit Brun',color:'#92400E',desc:'Profond & terreux • Focus • Masque les sons',emoji:'🌲'},
+  {id:'pink',label:'Bruit Rose',color:'#BE185D',desc:'Équilibré • Relaxation • Mémoire',emoji:'🌸'},
+  {id:'white',label:'Bruit Blanc',color:'#94A3B8',desc:'Masque tout • Concentration',emoji:'🌫️'},
+];
+
+const BOWLS=[
+  {hz:432,label:'432 Hz',desc:'Accord naturel',emoji:'🔔',color:'#D97706'},
+  {hz:528,label:'528 Hz',desc:'Fréquence guérison',emoji:'✨',color:'#10B981'},
+  {hz:741,label:'741 Hz',desc:'Éveil intuition',emoji:'🌙',color:'#7C3AED'},
+];
+
+const consciousnessStages=[
+  {emoji:"🌊",name:"Détente & Relâchement",timing:"0–5 min",color:"#38BDF8",description:"Le corps lâche les tensions. Les muscles se relâchent, la respiration ralentit. Le mental résiste encore — des pensées surgissent. C'est normal. Ne pas combattre.",phenomena:["Picotements légers","Bâillements","Chaleur diffuse","Résistance mentale"],science:"Cortisol baisse, nerf vague s'active. Ondes bêta → alpha (8-13 Hz)."},
+  {emoji:"✨",name:"Phosphènes & Lumières",timing:"5–15 min",color:"#A78BFA",description:"Formes géométriques derrière les paupières — phosphènes. Activité naturelle du cortex visuel libéré de l'input externe.",phenomena:["Points de lumière","Géométries mouvantes","Halos colorés","Spirales dorées"],science:"Cortex visuel V1 en activité spontanée. Ondes thêta (4-7 Hz)."},
+  {emoji:"🔮",name:"Fractales & Géométrie Sacrée",timing:"15–30 min",color:"#F59E0B",description:"Les formes évoluent en fractales. Mandalas, fleurs de vie, tourbillons infinis. Géométries universelles présentes dans toutes les traditions.",phenomena:["Mandalas animés","Fleur de Vie","Spirale dorée","Tunnels lumineux"],science:"Réseaux visuels et pariétaux synchronisés. DMN partiellement déactivée."},
+  {emoji:"🌌",name:"Dissolution du Moi",timing:"30–45 min",color:"#EC4899",description:"La frontière soi/monde se fluidifie. Plus de 'quelqu'un qui respire' — juste la respiration. Anattā, fana, ego death.",phenomena:["Corps qui disparaît","Pas de pensée 'je'","Présence sans localisation","Silence absolu"],science:"Déactivation du cortex préfrontal médian. Ego dissolution documenté en neuroimagerie."},
+  {emoji:"🕊️",name:"Conscience Pure",timing:"45 min+",color:"#34D399",description:"Pure présence sans contenu. Pas de pensées, pas de corps, pas de temps. Rigpa, baqā, turiya.",phenomena:["Lumière blanche","Absence du temps","Amour sans objet","Unité totale"],science:"Ondes gamma synchronisées (>40 Hz) — signature neurale de l'éveil (Davidson)."},
+  {emoji:"⚡",name:"Kundalini & Énergie",timing:"Variable",color:"#F97316",description:"Énergie montant la colonne — chaleur, vibrations, secousses. Kundalini shakti. Toujours accueillir, jamais résister.",phenomena:["Chaleur montante","Vibrations","Secousses","Extase physique"],science:"Activation SNA, possible DMT endogène. Ondes de décharge parasympathique."},
+];
+
+const techniques=[
+  {id:"4-7-8",name:"4-7-8",subtitle:"Sommeil & Anxiété",emoji:"🌙",color:"#7B6CF6",accent:"#A78BFA",category:"science",origin:"Dr Andrew Weil",speed:"4 min",whenToUse:"Avant de dormir, anxiété, stress intense",benefits:["Endormissement","Anti-anxiété","Ralentit le cœur"],phases:[{label:"Expire",duration:1,color:"#6366F1",instruction:"Vide tes poumons"},{label:"Inspire",duration:4,color:"#8B5CF6",instruction:"Par le nez"},{label:"Retiens",duration:7,color:"#A78BFA",instruction:"Poumons pleins"},{label:"Expire",duration:8,color:"#6366F1",instruction:"Par la bouche"}],cycles:4,description:"Active le système nerveux parasympathique. Idéale pour l'endormissement."},
+  {id:"box",name:"Box Breathing",subtitle:"Concentration & Calme",emoji:"⬛",color:"#0EA5E9",accent:"#38BDF8",category:"science",origin:"Navy SEALs",speed:"5 min",whenToUse:"Méditation, concentration, stress chronique",benefits:["Concentration","Calme profond","Clarté"],phases:[{label:"Inspire",duration:4,color:"#0EA5E9",instruction:"Par le nez"},{label:"Retiens",duration:4,color:"#38BDF8",instruction:"Poumons pleins"},{label:"Expire",duration:4,color:"#0EA5E9",instruction:"Par la bouche"},{label:"Retiens",duration:4,color:"#38BDF8",instruction:"Poumons vides"}],cycles:6,description:"Équilibre parfait entre les phases. Calme mental absolu."},
+  {id:"coherente",name:"Cohérente",subtitle:"Méditation & Équilibre",emoji:"〰️",color:"#10B981",accent:"#34D399",category:"science",origin:"HeartMath",speed:"10 min",whenToUse:"Méditation longue, équilibre, récupération",benefits:["Cœur synchronisé","Ondes alpha","Équilibre"],phases:[{label:"Inspire",duration:5,color:"#10B981",instruction:"Flux continu"},{label:"Expire",duration:5,color:"#34D399",instruction:"Flux continu"}],cycles:10,description:"6 respirations/min — synchronisation cardiaque et cérébrale."},
+  {id:"wim",name:"Wim Hof",subtitle:"Énergie & Vitalité",emoji:"🔥",color:"#F59E0B",accent:"#FCD34D",category:"science",origin:"Wim Hof",speed:"10 min",whenToUse:"Matin, sport, immunité",benefits:["Énergie","Immunité","Résistance"],phases:[{label:"Inspire",duration:2,color:"#F59E0B",instruction:"Profond, par le nez"},{label:"Expire",duration:2,color:"#FCD34D",instruction:"Sans forcer"}],cycles:30,description:"30 respirations rapides puis rétention.",note:"⚠️ Jamais en conduisant ou dans l'eau."},
+  {id:"soupir",name:"Soupir Physiologique",subtitle:"Stress Immédiat",emoji:"😮‍💨",color:"#EC4899",accent:"#F472B6",category:"science",origin:"Dr Huberman",speed:"30 sec",whenToUse:"Stress soudain, panique légère",benefits:["30 secondes","Ultra simple","Validé"],phases:[{label:"Inspire",duration:3,color:"#EC4899",instruction:"Par le nez"},{label:"Inspire +",duration:1,color:"#F472B6",instruction:"Sniff rapide"},{label:"Expire",duration:6,color:"#BE185D",instruction:"Lentement"}],cycles:3,description:"Double inspiration + longue expiration. Plus rapide méthode validée."},
+  {id:"nadi",name:"Nadi Shodhana",subtitle:"Narines Alternées",emoji:"☯️",color:"#F97316",accent:"#FDBA74",category:"spirituel",origin:"Hatha Yoga",speed:"10 min",whenToUse:"Avant méditation, déséquilibre",benefits:["Équilibre","Nadis ouverts","Mental apaisé"],phases:[{label:"Ferme droite",duration:1,color:"#F97316",instruction:"Pouce sur narine droite"},{label:"Inspire gauche",duration:4,color:"#FB923C",instruction:"Narine gauche"},{label:"Ferme gauche",duration:1,color:"#F97316",instruction:"Annulaire gauche"},{label:"Expire droite",duration:8,color:"#EA580C",instruction:"Narine droite"},{label:"Inspire droite",duration:4,color:"#FB923C",instruction:"Narine droite"},{label:"Ferme droite",duration:1,color:"#F97316",instruction:"Pouce droit"},{label:"Expire gauche",duration:8,color:"#EA580C",instruction:"Narine gauche"}],cycles:7,description:"Équilibre Ida et Pingala. Purifie les 72 000 nadis.",spiritual:"Prépare le Sushumna à l'éveil de la kundalini."},
+  {id:"bhramari",name:"Bhramari",subtitle:"Souffle de l'Abeille",emoji:"🐝",color:"#D97706",accent:"#FDE68A",category:"spirituel",origin:"Hatha Yoga",speed:"5 min",whenToUse:"Insomnie, méditation sonore",benefits:["Nerf vague","Calme","Silence intérieur"],phases:[{label:"Inspire",duration:4,color:"#D97706",instruction:"Par le nez"},{label:"Expire bourdonnante",duration:8,color:"#F59E0B",instruction:"Hmmm… vibration"}],cycles:8,description:"Vibration du nerf vague. Accès au pratyahara.",spiritual:"Nada active l'ajna chakra. Pont vers le silence absolu."},
+  {id:"holotropique",name:"Holotropique",subtitle:"États Modifiés",emoji:"🌀",color:"#7C3AED",accent:"#C4B5FD",category:"rare",origin:"Stanislav Grof",speed:"20–40 min",whenToUse:"Retraite guidée, libération émotionnelle",benefits:["Conscience élargie","Traumas","Visions"],phases:[{label:"Inspire rapide",duration:2,color:"#7C3AED",instruction:"Bouche, profond, continu"},{label:"Expire rapide",duration:2,color:"#A78BFA",instruction:"Sans pause, sans contrôle"}],cycles:60,description:"Hyperventilation rythmique 45–90 min.",spiritual:"Mémoires prénatales, mort symbolique, union mystique.",note:"⚠️ Toujours avec un facilitateur certifié."},
+  {id:"tummo",name:"Tummo",subtitle:"Feu Intérieur",emoji:"🕯️",color:"#DC2626",accent:"#FCA5A5",category:"rare",origin:"Vajrayana Tibétain",speed:"20 min",whenToUse:"Pratique avancée, kundalini",benefits:["Chaleur","Kundalini","Contemplation"],phases:[{label:"Inspire plein",duration:5,color:"#DC2626",instruction:"Ventre → poitrine → clavicules"},{label:"Retiens & visualise",duration:10,color:"#EF4444",instruction:"Feu à l'ombilic qui monte"},{label:"Expire lente",duration:10,color:"#B91C1C",instruction:"Chaleur dans tout le corps"}],cycles:7,description:"Respiration + visualisation + bandhas.",spiritual:"Candali monte par Sushumna. +8°C mesurés sur des moines (Harvard).",note:"⚠️ Pratique avancée."},
+  {id:"sufi",name:"Dhikr Respiratoire",subtitle:"Souffle Soufi",emoji:"🌹",color:"#BE185D",accent:"#F9A8D4",category:"rare",origin:"Soufisme",speed:"15 min",whenToUse:"Dévotionnel, ouverture du cœur",benefits:["Cœur ouvert","Présence divine","Amour"],phases:[{label:"Inspire — Haqq",duration:4,color:"#BE185D",instruction:"Lumière entrant par le cœur"},{label:"Retiens",duration:2,color:"#F472B6",instruction:"Lumière qui remplit"},{label:"Expire — Allah",duration:6,color:"#9D174D",instruction:"Offre ton souffle à l'infini"}],cycles:12,description:"Chaque souffle devient une prière.",spiritual:"Hal — ivresse mystique soudaine."},
+  {id:"pranava",name:"Pranava OM",subtitle:"Vibration Cosmique",emoji:"🕉️",color:"#059669",accent:"#6EE7B7",category:"rare",origin:"Mandukya Upanishad",speed:"10 min",whenToUse:"Méditation profonde, union cosmique",benefits:["Vibration cosmique","Silence total","Union"],phases:[{label:"Inspire profond",duration:6,color:"#059669",instruction:"Ventre et poitrine pleins"},{label:"Expire A•U•M",duration:12,color:"#10B981",instruction:"A(ventre)→U(poitrine)→M(crâne)→Silence"}],cycles:9,description:"A=veille, U=rêve, M=sommeil, Silence=turiya.",spiritual:"9 cycles = 108 vibrations sacrées. Le silence après M est brahman."},
+];
+
+const PROGRAMS=[
+  {id:'sleep7',label:'7 Jours — Sommeil',emoji:'🌙',color:'#7B6CF6',desc:'Retrouve un sommeil profond et naturel',days:[{day:1,tech:'4-7-8',note:'Commence doucement — 4 cycles'},{day:2,tech:'coherente',note:'Ralentis avant de dormir'},{day:3,tech:'4-7-8',note:'Augmente à 6 cycles'},{day:4,tech:'bhramari',note:'Le bourdonnement apaise le mental'},{day:5,tech:'4-7-8',note:'8 cycles — tu maîtrises'},{day:6,tech:'coherente',note:'15 minutes de cohérence'},{day:7,tech:'4-7-8',note:'Séance complète'}]},
+  {id:'awake21',label:'21 Jours — Éveil',emoji:'✨',color:'#F59E0B',desc:'Voyage progressif vers la conscience élargie',days:[{day:1,tech:'box',note:'Pose les bases'},{day:2,tech:'nadi',note:'Équilibre les hémisphères'},{day:3,tech:'coherente',note:'Synchronise cœur et cerveau'},{day:4,tech:'bhramari',note:'Explore le son intérieur'},{day:5,tech:'4-7-8',note:'Approfondi la rétention'},{day:6,tech:'pranava',note:'Première session OM'},{day:7,tech:'nadi',note:'21 min de Nadi Shodhana'}]},
+  {id:'stress',label:'Anti-Stress Express',emoji:'😮‍💨',color:'#EC4899',desc:'Gestion immédiate du stress',days:[{day:1,tech:'soupir',note:'Apprends-la par cœur'},{day:2,tech:'box',note:'Le calme des forces spéciales'},{day:3,tech:'coherente',note:'Équilibre ton système nerveux'}]},
+];
+
+// ═══════════════════════════════════════════
+// STATE & STORAGE
+// ═══════════════════════════════════════════
+const DB={
+  get(k){try{return JSON.parse(localStorage.getItem('souffle_'+k));}catch{return null;}},
+  set(k,v){localStorage.setItem('souffle_'+k,JSON.stringify(v));},
+};
+
+let S={
+  page:'home',filter:'all',
+  timerTech:null,timerRunning:false,timerPhaseIdx:0,timerElapsed:0,timerCycle:1,timerDone:false,timerTab:'timer',
+  feltStages:[],
+  activeSound:null,soundVolume:DB.get('volume')??0.5,
+  stageOpen:{},
+  soundCues: DB.get('soundCues')??true,
+  vibration: DB.get('vibration')??true,
+};
+
+let timerInt=null;
+
+// ═══════════════════════════════════════════
+// JOURNAL
+// ═══════════════════════════════════════════
+function logSession(techId,cycles,durationMin,stages){
+  const sessions=DB.get('sessions')||[];
+  sessions.push({date:Date.now(),dateStr:new Date().toDateString(),techId,cycles,durationMin,stages:stages||[]});
+  DB.set('sessions',sessions.slice(-365));
+}
+function getStreak(){
+  const sessions=DB.get('sessions')||[];
+  if(!sessions.length)return 0;
+  const days=[...new Set(sessions.map(s=>s.dateStr))];
+  let streak=0,d=new Date();
+  for(let i=0;i<365;i++){if(days.includes(d.toDateString())){streak++;d.setDate(d.getDate()-1);}else if(i===0){d.setDate(d.getDate()-1);}else break;}
+  return streak;
+}
+function getTotalMinutes(){return Math.round((DB.get('sessions')||[]).reduce((a,s)=>a+(s.durationMin||0),0));}
+
+// ═══════════════════════════════════════════
+// NAVIGATION
+// ═══════════════════════════════════════════
+function goPage(p){
+  S.page=p;
+  document.querySelectorAll('.page').forEach(el=>el.classList.remove('active'));
+  document.getElementById('page-'+p).classList.add('active');
+  document.querySelectorAll('.nav-btn').forEach(btn=>btn.classList.toggle('active',btn.dataset.page===p));
+  renderPage(p);
+}
+function renderPage(p){
+  const el=document.getElementById('page-'+p);
+  if(p==='home')el.innerHTML=renderHome();
+  if(p==='sounds')el.innerHTML=renderSounds();
+  if(p==='journal')el.innerHTML=renderJournal();
+  if(p==='profile')el.innerHTML=renderProfile();
+  if(p==='timer')el.innerHTML=renderTimerPage();
+  bindPageEvents(p);
+}
+
+// ═══════════════════════════════════════════
+// HOME
+// ═══════════════════════════════════════════
+function renderHome(){
+  const q=QUOTES[new Date().getDate()%QUOTES.length];
+  const streak=getStreak();
+  const cats=[{id:'all',label:'Toutes',icon:'✦'},{id:'science',label:'Science',icon:'🧬'},{id:'spirituel',label:'Spirituel',icon:'🕉️'},{id:'rare',label:'Rare',icon:'⚡'}];
+  const filtered=S.filter==='all'?techniques:techniques.filter(t=>t.category===S.filter);
+  return`<div style="padding:0 0 20px;">
+    <div style="margin:calc(var(--safe-top)+16px) 16px 0;padding:18px;background:linear-gradient(135deg,rgba(124,58,237,0.12),rgba(6,182,212,0.06));border:1px solid rgba(124,58,237,0.2);border-radius:18px;">
+      <div style="font-size:11px;color:rgba(255,255,255,0.3);letter-spacing:0.1em;text-transform:uppercase;margin-bottom:8px;">✦ Citation du jour</div>
+      <div style="font-size:14px;color:rgba(255,255,255,0.75);font-style:italic;line-height:1.6;font-family:'Cormorant Garamond',serif;">"${q.text}"</div>
+      <div style="font-size:11px;color:rgba(255,255,255,0.35);margin-top:8px;">— ${q.author}</div>
+    </div>
+    <div style="margin:12px 16px;padding:14px 18px;background:rgba(255,255,255,0.03);border:1px solid rgba(255,255,255,0.07);border-radius:16px;display:flex;align-items:center;gap:16px;">
+      <div style="font-size:28px;">🔥</div>
+      <div style="flex:1;"><div style="font-size:18px;font-weight:700;">${streak} jour${streak>1?'s':''} consécutif${streak>1?'s':''}</div><div style="font-size:12px;color:rgba(255,255,255,0.35);margin-top:2px;">${getTotalMinutes()} minutes méditées</div></div>
+      <div style="font-size:22px;">${streak>=7?'🏆':streak>=3?'⭐':'✦'}</div>
+    </div>
+    <div style="display:flex;gap:7px;padding:8px 16px;overflow-x:auto;scrollbar-width:none;">
+      ${cats.map(c=>`<button class="btn filter-pill" data-filter="${c.id}" style="flex-shrink:0;border-radius:20px;padding:7px 14px;font-size:12px;font-weight:600;background:${S.filter===c.id?'rgba(255,255,255,0.12)':'rgba(255,255,255,0.04)'};border:1px solid ${S.filter===c.id?'rgba(255,255,255,0.22)':'rgba(255,255,255,0.08)'};color:${S.filter===c.id?'#fff':'rgba(255,255,255,0.4)'};">${c.icon} ${c.label}</button>`).join('')}
+    </div>
+    <div style="padding:0 16px;display:flex;flex-direction:column;gap:10px;">
+      ${filtered.map(t=>`<div class="card tech-card" data-tech="${t.id}" style="background:${t.category==='rare'?`linear-gradient(135deg,${t.color}14,${t.color}05)`:t.category==='spirituel'?`linear-gradient(135deg,${t.color}0d,rgba(255,255,255,0.02))`:'rgba(255,255,255,0.03)'};border-color:${t.category==='rare'?t.color+'38':t.category==='spirituel'?t.color+'22':'rgba(255,255,255,0.07)'};">
+        ${t.category==='rare'?`<div style="float:right;background:${t.color}22;border:1px solid ${t.color}44;border-radius:6px;padding:1px 7px;font-size:9px;color:${t.accent};font-weight:700;text-transform:uppercase;">Rare</div>`:''}
+        <div style="display:flex;align-items:center;gap:12px;margin-bottom:10px;">
+          <div style="font-size:26px;">${t.emoji}</div>
+          <div><div style="font-size:16px;font-weight:700;font-family:'Cormorant Garamond',serif;">${t.name}</div><div style="font-size:10px;color:${t.accent};text-transform:uppercase;letter-spacing:0.07em;font-weight:600;">${t.subtitle}</div></div>
+          <div style="margin-left:auto;background:${t.color}18;border:1px solid ${t.color}30;border-radius:12px;padding:3px 9px;font-size:10px;color:${t.accent};">⚡ ${t.speed}</div>
+        </div>
+        <div style="font-size:12px;color:rgba(255,255,255,0.38);margin-bottom:10px;">${t.whenToUse}</div>
+        <div style="display:flex;gap:4px;">${t.phases.slice(0,5).map((p,i)=>`${i?'<div style="width:3px;height:1px;background:rgba(255,255,255,0.1);align-self:center;"></div>':''}<div style="height:3px;width:${Math.max(12,p.duration*4)}px;border-radius:2px;background:${p.color};opacity:0.7;"></div>`).join('')}${t.phases.length>5?`<span style="font-size:9px;color:rgba(255,255,255,0.2);align-self:center;">+${t.phases.length-5}</span>`:''}</div>
+      </div>`).join('')}
+    </div>
+    <div style="padding:20px 16px 0;">
+      <div style="font-size:13px;color:rgba(255,255,255,0.3);letter-spacing:0.1em;text-transform:uppercase;margin-bottom:12px;">Programmes guidés</div>
+      <div style="display:flex;flex-direction:column;gap:8px;">
+        ${PROGRAMS.map(p=>`<div class="card program-card" data-prog="${p.id}" style="background:${p.color}10;border-color:${p.color}30;display:flex;align-items:center;gap:14px;"><div style="font-size:28px;">${p.emoji}</div><div style="flex:1;min-width:0;"><div style="font-size:14px;font-weight:600;">${p.label}</div><div style="font-size:12px;color:rgba(255,255,255,0.4);margin-top:2px;">${p.desc}</div></div><div style="color:${p.color};font-size:18px;">›</div></div>`).join('')}
+      </div>
+    </div>
+  </div>`;
+}
+
+// ═══════════════════════════════════════════
+// TIMER
+// ═══════════════════════════════════════════
+function renderTimerPage(){
+  const tech=S.timerTech;
+  if(!tech)return'<div style="display:flex;align-items:center;justify-content:center;height:100%;color:rgba(255,255,255,0.3);">Choisis une technique</div>';
+  return`<div style="min-height:100%;display:flex;flex-direction:column;align-items:center;padding:calc(var(--safe-top)+16px) 20px 20px;">
+    <div style="width:100%;max-width:500px;">
+      <button class="btn" id="back-timer" style="background:rgba(255,255,255,0.06);border:1px solid rgba(255,255,255,0.1);border-radius:12px;padding:7px 14px;color:rgba(255,255,255,0.5);font-size:13px;margin-bottom:20px;">← Retour</button>
+      <div style="text-align:center;margin-bottom:20px;">
+        <div style="font-size:32px;margin-bottom:6px;">${tech.emoji}</div>
+        <div style="font-size:24px;font-weight:700;font-family:'Cormorant Garamond',serif;">${tech.name}</div>
+        ${tech.origin?`<div style="font-size:11px;color:rgba(255,255,255,0.25);margin-top:4px;">${tech.origin}</div>`:''}
+      </div>
+      <div style="display:flex;gap:6px;justify-content:center;margin-bottom:24px;">
+        ${['timer','guide','conscience'].map(t=>`<button class="btn timer-tab" data-ttab="${t}" style="border-radius:20px;padding:6px 14px;font-size:12px;font-weight:600;background:${S.timerTab===t?'rgba(255,255,255,0.12)':'rgba(255,255,255,0.04)'};border:1px solid ${S.timerTab===t?'rgba(255,255,255,0.22)':'rgba(255,255,255,0.07)'};color:${S.timerTab===t?'#fff':'rgba(255,255,255,0.4)'};">${t==='timer'?'⏱ Timer':t==='guide'?'📖 Guide':'🌀 Conscience'}</button>`).join('')}
+      </div>
+      ${S.timerTab==='timer'?renderTimerCore(tech):S.timerTab==='guide'?renderGuide(tech):renderConscienceTab()}
+    </div>
+  </div>`;
+}
+
+function renderTimerCore(tech){
+  if(S.timerDone)return`<div style="text-align:center;padding:30px 0;">
+    <div style="font-size:56px;margin-bottom:16px;">✨</div>
+    <div style="font-size:22px;font-weight:700;font-family:'Cormorant Garamond',serif;margin-bottom:6px;">Séance complète</div>
+    <div style="font-size:13px;color:rgba(255,255,255,0.4);margin-bottom:20px;">${tech.cycles} cycles • Restez dans le silence</div>
+    ${tech.spiritual?`<div style="font-size:12px;color:${tech.accent}aa;font-style:italic;max-width:320px;margin:0 auto 24px;line-height:1.7;border-left:2px solid ${tech.color}30;padding-left:12px;text-align:left;">${tech.spiritual}</div>`:''}
+    <div style="margin-bottom:24px;text-align:left;">
+      <div style="font-size:12px;color:rgba(255,255,255,0.3);margin-bottom:10px;text-align:center;text-transform:uppercase;letter-spacing:0.08em;">Ce que tu as ressenti</div>
+      <div style="display:flex;flex-wrap:wrap;gap:8px;justify-content:center;">
+        ${consciousnessStages.map((s,i)=>`<button class="btn stage-felt" data-felt="${i}" style="border-radius:20px;padding:5px 12px;font-size:12px;border:1px solid ${S.feltStages&&S.feltStages.includes(i)?s.color:s.color+'33'};background:${S.feltStages&&S.feltStages.includes(i)?s.color+'22':'transparent'};color:${S.feltStages&&S.feltStages.includes(i)?s.color:'rgba(255,255,255,0.3)'};">${s.emoji} ${s.name.split('&')[0].trim()}</button>`).join('')}
+      </div>
+    </div>
+    <div style="display:flex;gap:10px;justify-content:center;">
+      <button class="btn" id="save-session" style="background:${tech.color};border-radius:16px;padding:13px 24px;color:#fff;font-size:14px;font-weight:600;">Sauvegarder</button>
+      <button class="btn" id="reset-timer" style="background:rgba(255,255,255,0.07);border:1px solid rgba(255,255,255,0.12);border-radius:16px;padding:13px 24px;color:rgba(255,255,255,0.6);font-size:14px;">Recommencer</button>
+    </div>
+  </div>`;
+
+  const phase=tech.phases[S.timerPhaseIdx];
+  const progress=S.timerElapsed/phase.duration;
+  const remaining=Math.max(0,Math.ceil(phase.duration-S.timerElapsed));
+  const isHold=phase.label.toLowerCase().includes('retiens')||phase.label.toLowerCase().includes('ferme')||phase.label.toLowerCase().includes('visualise');
+  const isInspire=phase.label.toLowerCase().includes('inspire');
+  const scale=isHold?0.85:(S.timerRunning?(isInspire?0.75+progress*0.5:1.25-progress*0.5):0.85);
+
+  return`<div style="text-align:center;">
+    <div style="font-size:12px;color:${tech.accent};letter-spacing:0.12em;text-transform:uppercase;margin-bottom:20px;">Cycle ${S.timerCycle} / ${tech.cycles}</div>
+    <div style="position:relative;width:200px;height:200px;margin:0 auto 24px;display:flex;align-items:center;justify-content:center;">
+      ${[280,310,340].map((sz,i)=>`<div style="position:absolute;width:${sz}px;height:${sz}px;border-radius:50%;border:1px solid ${tech.color};opacity:${S.timerRunning?0.12/(i+1):0.03};transform:scale(${scale});transition:transform ${phase.duration}s ease-in-out;${S.timerRunning?`animation:pulse-ring ${3+i}s ease-in-out infinite alternate;`:''}"></div>`).join('')}
+      <div id="orb" style="--orb-color:${tech.color}55;width:150px;height:150px;border-radius:50%;background:radial-gradient(circle at 38% 35%,${tech.color}cc,${tech.color}22 60%,transparent);box-shadow:0 0 ${S.timerRunning?50:15}px ${tech.color}55;transform:scale(${scale});transition:transform ${phase.duration}s ease-in-out,box-shadow 1s;display:flex;align-items:center;justify-content:center;flex-direction:column;">
+        <div id="orb-num" style="font-size:34px;font-weight:800;color:#fff;line-height:1;">${remaining}</div>
+        <div style="font-size:10px;color:rgba(255,255,255,0.4);letter-spacing:0.1em;">sec</div>
+      </div>
+    </div>
+    <div style="margin-bottom:20px;">
+      <div style="font-size:20px;font-weight:700;color:${phase.color};font-family:'Cormorant Garamond',serif;margin-bottom:4px;">${phase.label}</div>
+      <div style="font-size:13px;color:rgba(255,255,255,0.4);">${phase.instruction}</div>
+    </div>
+    <div style="display:flex;gap:5px;justify-content:center;margin-bottom:24px;flex-wrap:wrap;max-width:300px;margin-left:auto;margin-right:auto;">
+      ${tech.phases.map((p,i)=>`<div style="height:3px;width:${Math.max(18,p.duration*5)}px;border-radius:2px;background:${i===S.timerPhaseIdx?p.color:'rgba(255,255,255,0.1)'};box-shadow:${i===S.timerPhaseIdx?`0 0 8px ${p.color}`:'none'};transition:background 0.3s;"></div>`).join('')}
+    </div>
+    <div style="display:flex;gap:10px;justify-content:center;align-items:center;margin-bottom:16px;">
+      <button class="btn" id="toggle-timer" style="background:${S.timerRunning?'rgba(255,255,255,0.07)':tech.color};border:${S.timerRunning?'1px solid rgba(255,255,255,0.15)':'none'};border-radius:20px;padding:14px 44px;color:#fff;font-size:15px;font-weight:700;box-shadow:${S.timerRunning?'none':`0 0 36px ${tech.color}44`};">
+        ${S.timerRunning?'⏸ Pause':'▶ Commencer'}
+      </button>
+    </div>
+    <!-- Sound cues toggle inline -->
+    <div style="display:flex;align-items:center;justify-content:center;gap:10px;">
+      <span style="font-size:12px;color:rgba(255,255,255,0.3);">🔔 Sons guidés</span>
+      <button class="toggle ${S.soundCues?'on':''}" id="toggle-cues"></button>
+      <span style="font-size:12px;color:rgba(255,255,255,0.3);">📳 Vibration</span>
+      <button class="toggle ${S.vibration?'on':''}" id="toggle-vib"></button>
+    </div>
+  </div>`;
+}
+
+function renderGuide(tech){
+  return`<div>
+    <div style="font-size:14px;color:rgba(255,255,255,0.55);line-height:1.8;margin-bottom:18px;">${tech.description}</div>
+    ${tech.spiritual?`<div style="background:${tech.color}10;border:1px solid ${tech.color}22;border-radius:14px;padding:16px;margin-bottom:16px;"><div style="font-size:10px;color:${tech.accent};font-weight:700;letter-spacing:0.1em;text-transform:uppercase;margin-bottom:8px;">🔮 Dimension Spirituelle</div><div style="font-size:13px;color:rgba(255,255,255,0.6);line-height:1.8;font-style:italic;">${tech.spiritual}</div></div>`:''}
+    ${tech.phases.map(p=>`<div style="display:flex;gap:12px;margin-bottom:10px;padding:11px 13px;background:rgba(255,255,255,0.03);border-radius:12px;border:1px solid ${p.color}20;align-items:center;"><div style="width:32px;height:32px;border-radius:50%;background:${p.color}22;border:1px solid ${p.color}44;display:flex;align-items:center;justify-content:center;font-size:12px;font-weight:700;color:${p.color};flex-shrink:0;">${p.duration}s</div><div><div style="font-size:13px;font-weight:600;color:#fff;">${p.label}</div><div style="font-size:11px;color:rgba(255,255,255,0.4);margin-top:1px;">${p.instruction}</div></div></div>`).join('')}
+    ${tech.note?`<div style="margin-top:12px;padding:12px;background:rgba(251,191,36,0.07);border:1px solid rgba(251,191,36,0.18);border-radius:12px;font-size:12px;color:rgba(251,191,36,0.8);">${tech.note}</div>`:''}
+  </div>`;
+}
+
+function renderConscienceTab(){
+  return`<div>${consciousnessStages.map((s,i)=>`<div class="stage-card" data-si="${i}" style="background:linear-gradient(135deg,${s.color}10,transparent);border:1px solid ${s.color}30;border-radius:14px;padding:13px 16px;margin-bottom:9px;cursor:pointer;">
+    <div style="display:flex;align-items:center;gap:10px;"><div style="font-size:22px;">${s.emoji}</div><div style="flex:1;"><div style="font-size:10px;color:${s.color};font-weight:700;letter-spacing:0.1em;text-transform:uppercase;">Stade ${i+1} • ${s.timing}</div><div style="font-size:14px;font-weight:600;font-family:'Cormorant Garamond',serif;margin-top:1px;">${s.name}</div></div><div style="color:rgba(255,255,255,0.3);transform:${S.stageOpen[i]?'rotate(90deg)':'rotate(0)'};transition:transform 0.3s;">›</div></div>
+    ${S.stageOpen[i]?`<div style="margin-top:12px;padding-top:12px;border-top:1px solid ${s.color}18;"><div style="font-size:12px;color:rgba(255,255,255,0.55);line-height:1.8;margin-bottom:10px;">${s.description}</div><div style="display:flex;flex-wrap:wrap;gap:5px;margin-bottom:10px;">${s.phenomena.map(p=>`<span style="background:${s.color}15;border:1px solid ${s.color}28;border-radius:20px;padding:2px 9px;font-size:10px;color:${s.color}cc;">${p}</span>`).join('')}</div><div style="font-size:11px;color:rgba(255,255,255,0.28);font-style:italic;line-height:1.6;border-left:2px solid ${s.color}28;padding-left:10px;">${s.science}</div></div>`:''}
+  </div>`).join('')}</div>`;
+}
+
+// ═══════════════════════════════════════════
+// SOUNDS PAGE
+// ═══════════════════════════════════════════
+function renderSounds(){
+  const active=S.activeSound;
+  return`<div style="padding:calc(var(--safe-top)+16px) 16px 20px;">
+    <div style="font-family:'Cormorant Garamond',serif;font-size:24px;font-weight:700;margin-bottom:4px;background:linear-gradient(135deg,#e2d9ff,#fff);-webkit-background-clip:text;-webkit-text-fill-color:transparent;">Sons & Fréquences</div>
+    <div style="font-size:13px;color:rgba(255,255,255,0.35);margin-bottom:20px;">Binaural, solfeggio, nature — utilise un casque stéréo</div>
+    <div style="margin-bottom:20px;padding:14px;background:rgba(255,255,255,0.03);border:1px solid rgba(255,255,255,0.07);border-radius:14px;">
+      <div style="display:flex;align-items:center;gap:12px;"><span style="font-size:16px;">🔊</span><input type="range" id="vol-slider" min="0" max="1" step="0.05" value="${S.soundVolume}" style="flex:1;accent-color:#7B6CF6;cursor:pointer;"><span style="font-size:12px;color:rgba(255,255,255,0.4);width:30px;">${Math.round(S.soundVolume*100)}%</span></div>
+    </div>
+    ${active?`<div style="margin-bottom:20px;padding:14px 16px;background:linear-gradient(135deg,rgba(124,58,237,0.15),rgba(6,182,212,0.08));border:1px solid rgba(124,58,237,0.3);border-radius:16px;display:flex;align-items:center;gap:12px;"><div style="width:10px;height:10px;border-radius:50%;background:#7B6CF6;animation:pulse-ring 1s ease-in-out infinite alternate;flex-shrink:0;"></div><div style="flex:1;font-size:13px;color:rgba(255,255,255,0.7);">En lecture : <strong>${active}</strong></div><button class="btn" id="stop-sound" style="background:rgba(255,255,255,0.08);border:1px solid rgba(255,255,255,0.15);border-radius:10px;padding:5px 12px;color:rgba(255,255,255,0.6);font-size:12px;">⏹ Stop</button></div>`:''}
+    <div style="font-size:11px;color:rgba(255,255,255,0.3);text-transform:uppercase;letter-spacing:0.1em;margin-bottom:10px;">🧠 Ondes Binaurales</div>
+    <div style="display:flex;flex-direction:column;gap:8px;margin-bottom:20px;">
+      ${BINAURALS.map(b=>`<div class="card sound-btn" data-sound="${b.id}" style="background:${b.color}0d;border-color:${b.color}28;display:flex;align-items:center;gap:12px;padding:13px 15px;"><div style="font-size:22px;">${b.emoji}</div><div style="flex:1;min-width:0;"><div style="font-size:13px;font-weight:600;">${b.label}</div><div style="font-size:11px;color:rgba(255,255,255,0.4);margin-top:2px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${b.desc}</div></div><div style="width:8px;height:8px;border-radius:50%;background:${active===b.label?b.color:'rgba(255,255,255,0.1)'};box-shadow:${active===b.label?`0 0 8px ${b.color}`:'none'};flex-shrink:0;"></div></div>`).join('')}
+    </div>
+    <div style="font-size:11px;color:rgba(255,255,255,0.3);text-transform:uppercase;letter-spacing:0.1em;margin-bottom:10px;">🌿 Bruits de Fond</div>
+    <div style="display:flex;gap:8px;margin-bottom:20px;">
+      ${NOISES.map(n=>`<div class="card noise-btn" data-noise="${n.id}" style="flex:1;background:${n.color}0d;border-color:${n.color}28;text-align:center;padding:14px 8px;"><div style="font-size:22px;margin-bottom:6px;">${n.emoji}</div><div style="font-size:12px;font-weight:600;">${n.label}</div><div style="width:8px;height:8px;border-radius:50%;background:${active===n.label?n.color:'rgba(255,255,255,0.1)'};margin:8px auto 0;"></div></div>`).join('')}
+    </div>
+    <div style="font-size:11px;color:rgba(255,255,255,0.3);text-transform:uppercase;letter-spacing:0.1em;margin-bottom:10px;">🔔 Bols Tibétains</div>
+    <div style="display:flex;gap:8px;margin-bottom:20px;">
+      ${BOWLS.map(b=>`<div class="card bowl-btn" data-bowl="${b.hz}" style="flex:1;background:${b.color}0d;border-color:${b.color}28;text-align:center;padding:14px 8px;"><div style="font-size:22px;margin-bottom:6px;">${b.emoji}</div><div style="font-size:13px;font-weight:700;color:${b.color};">${b.label}</div><div style="font-size:10px;color:rgba(255,255,255,0.35);margin-top:3px;">${b.desc}</div></div>`).join('')}
+    </div>
+    <button class="btn" id="stop-all" style="width:100%;background:rgba(255,255,255,0.04);border:1px solid rgba(255,255,255,0.08);border-radius:14px;padding:13px;color:rgba(255,255,255,0.4);font-size:13px;font-weight:600;">⏹ Tout arrêter</button>
+    <div style="margin-top:14px;padding:14px;background:rgba(255,255,255,0.02);border:1px solid rgba(255,255,255,0.05);border-radius:12px;font-size:11px;color:rgba(255,255,255,0.25);line-height:1.8;">💡 Les sons binauraux nécessitent un <strong style="color:rgba(255,255,255,0.4);">casque stéréo</strong>. Le cerveau perçoit la différence entre les deux oreilles et génère l'onde correspondante.</div>
+  </div>`;
+}
+
+// ═══════════════════════════════════════════
+// JOURNAL
+// ═══════════════════════════════════════════
+function renderJournal(){
+  const sessions=DB.get('sessions')||[];
+  const streak=getStreak(),total=getTotalMinutes();
+  const byTech={};sessions.forEach(s=>{byTech[s.techId]=(byTech[s.techId]||0)+1;});
+  const favTech=Object.entries(byTech).sort((a,b)=>b[1]-a[1])[0];
+  const fav=favTech?techniques.find(t=>t.id===favTech[0]):null;
+  const last7=Array.from({length:7},(_,i)=>{const d=new Date();d.setDate(d.getDate()-6+i);const str=d.toDateString();return{label:['D','L','M','M','J','V','S'][d.getDay()],count:sessions.filter(s=>s.dateStr===str).length,today:str===new Date().toDateString()};});
+  const allStages=sessions.flatMap(s=>s.stages||[]);
+  const stageCounts=consciousnessStages.map((_,i)=>allStages.filter(s=>s===i).length);
+  return`<div style="padding:calc(var(--safe-top)+16px) 16px 20px;">
+    <div style="font-family:'Cormorant Garamond',serif;font-size:24px;font-weight:700;margin-bottom:4px;background:linear-gradient(135deg,#e2d9ff,#fff);-webkit-background-clip:text;-webkit-text-fill-color:transparent;">Journal de Pratique</div>
+    <div style="font-size:13px;color:rgba(255,255,255,0.35);margin-bottom:20px;">${sessions.length} session${sessions.length>1?'s':''} enregistrée${sessions.length>1?'s':''}</div>
+    <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px;margin-bottom:20px;">
+      ${[{v:streak,l:'Jours',e:'🔥'},{v:total,l:'Minutes',e:'⏱'},{v:sessions.length,l:'Sessions',e:'🧘'}].map(s=>`<div style="background:rgba(255,255,255,0.04);border:1px solid rgba(255,255,255,0.08);border-radius:14px;padding:14px 10px;text-align:center;"><div style="font-size:20px;margin-bottom:4px;">${s.e}</div><div style="font-size:22px;font-weight:700;">${s.v}</div><div style="font-size:10px;color:rgba(255,255,255,0.35);margin-top:2px;">${s.l}</div></div>`).join('')}
+    </div>
+    <div style="background:rgba(255,255,255,0.03);border:1px solid rgba(255,255,255,0.07);border-radius:16px;padding:16px;margin-bottom:16px;">
+      <div style="font-size:12px;color:rgba(255,255,255,0.3);margin-bottom:14px;text-transform:uppercase;letter-spacing:0.08em;">7 derniers jours</div>
+      <div style="display:flex;gap:6px;align-items:flex-end;height:60px;">
+        ${last7.map(d=>{const h=d.count?Math.max(12,d.count*20):6;return`<div style="flex:1;display:flex;flex-direction:column;align-items:center;gap:4px;"><div style="width:100%;height:${h}px;border-radius:4px;background:${d.count?(d.today?'#7B6CF6':'rgba(123,108,246,0.5)'):'rgba(255,255,255,0.08)'};"></div><div style="font-size:9px;color:${d.today?'#7B6CF6':'rgba(255,255,255,0.3)'};">${d.label}</div></div>`;}).join('')}
+      </div>
+    </div>
+    ${fav?`<div style="margin-bottom:16px;padding:14px;background:${fav.color}10;border:1px solid ${fav.color}28;border-radius:14px;display:flex;align-items:center;gap:12px;"><div style="font-size:26px;">${fav.emoji}</div><div><div style="font-size:11px;color:rgba(255,255,255,0.3);text-transform:uppercase;">Technique favorite</div><div style="font-size:15px;font-weight:600;margin-top:2px;">${fav.name} <span style="font-size:12px;color:${fav.accent};">(${favTech[1]} fois)</span></div></div></div>`:''}
+    <div style="background:rgba(255,255,255,0.03);border:1px solid rgba(255,255,255,0.07);border-radius:16px;padding:16px;margin-bottom:16px;">
+      <div style="font-size:12px;color:rgba(255,255,255,0.3);margin-bottom:14px;text-transform:uppercase;letter-spacing:0.08em;">🌀 Carte de Conscience</div>
+      ${consciousnessStages.map((s,i)=>`<div style="display:flex;align-items:center;gap:10px;margin-bottom:8px;"><div style="font-size:16px;width:22px;text-align:center;">${s.emoji}</div><div style="flex:1;"><div style="font-size:11px;color:rgba(255,255,255,0.5);margin-bottom:3px;">${s.name}</div><div style="height:5px;border-radius:3px;background:rgba(255,255,255,0.06);overflow:hidden;"><div style="height:100%;border-radius:3px;background:${s.color};width:${stageCounts[i]?Math.min(100,stageCounts[i]*20):0}%;"></div></div></div><div style="font-size:11px;color:rgba(255,255,255,0.3);width:20px;text-align:right;">${stageCounts[i]||0}</div></div>`).join('')}
+    </div>
+    ${sessions.length?`<div style="font-size:12px;color:rgba(255,255,255,0.3);margin-bottom:10px;text-transform:uppercase;letter-spacing:0.08em;">Sessions récentes</div><div style="display:flex;flex-direction:column;gap:7px;">${sessions.slice(-5).reverse().map(s=>{const t=techniques.find(x=>x.id===s.techId)||{name:s.techId,emoji:'🧘',color:'#7B6CF6',accent:'#A78BFA'};const d=new Date(s.date);return`<div style="background:rgba(255,255,255,0.03);border:1px solid rgba(255,255,255,0.07);border-radius:12px;padding:11px 14px;display:flex;align-items:center;gap:10px;"><div style="font-size:20px;">${t.emoji}</div><div style="flex:1;"><div style="font-size:13px;font-weight:500;">${t.name}</div><div style="font-size:11px;color:rgba(255,255,255,0.3);margin-top:1px;">${s.durationMin||'?'} min • ${s.cycles||'?'} cycles</div></div><div style="font-size:10px;color:rgba(255,255,255,0.25);">${d.toLocaleDateString('fr')}</div></div>`;}).join('')}</div>`:`<div style="text-align:center;padding:40px;color:rgba(255,255,255,0.2);"><div style="font-size:40px;margin-bottom:12px;">🌱</div><div>Ta première session démarrera ton journal</div></div>`}
+  </div>`;
+}
+
+// ═══════════════════════════════════════════
+// PROFILE
+// ═══════════════════════════════════════════
+function renderProfile(){
+  const notif=DB.get('notif')??false;
+  return`<div style="padding:calc(var(--safe-top)+16px) 16px 20px;">
+    <div style="font-family:'Cormorant Garamond',serif;font-size:24px;font-weight:700;margin-bottom:4px;background:linear-gradient(135deg,#e2d9ff,#fff);-webkit-background-clip:text;-webkit-text-fill-color:transparent;">Mon Profil</div>
+    <div style="font-size:13px;color:rgba(255,255,255,0.35);margin-bottom:24px;">Paramètres & Personnalisation</div>
+    <div style="font-size:12px;color:rgba(255,255,255,0.3);text-transform:uppercase;letter-spacing:0.08em;margin-bottom:10px;">⚙️ Préférences</div>
+    <div style="background:rgba(255,255,255,0.03);border:1px solid rgba(255,255,255,0.07);border-radius:16px;overflow:hidden;margin-bottom:20px;">
+      <div style="padding:14px 16px;display:flex;align-items:center;gap:12px;border-bottom:1px solid rgba(255,255,255,0.05);">
+        <div style="flex:1;"><div style="font-size:14px;">🔔 Sons guidés (inspire/expire)</div><div style="font-size:11px;color:rgba(255,255,255,0.35);margin-top:2px;">Bip sonore à chaque changement de phase</div></div>
+        <button class="toggle ${S.soundCues?'on':''}" id="pref-cues"></button>
+      </div>
+      <div style="padding:14px 16px;display:flex;align-items:center;gap:12px;border-bottom:1px solid rgba(255,255,255,0.05);">
+        <div style="flex:1;"><div style="font-size:14px;">📳 Vibration</div><div style="font-size:11px;color:rgba(255,255,255,0.35);margin-top:2px;">Vibration douce à chaque changement de phase</div></div>
+        <button class="toggle ${S.vibration?'on':''}" id="pref-vib"></button>
+      </div>
+      <div style="padding:14px 16px;display:flex;align-items:center;gap:12px;">
+        <div style="flex:1;"><div style="font-size:14px;">⏰ Rappel quotidien</div><div style="font-size:11px;color:rgba(255,255,255,0.35);margin-top:2px;">Notification pour ta pratique</div></div>
+        <button class="toggle ${notif?'on':''}" id="toggle-notif"></button>
+      </div>
+    </div>
+    <div style="font-size:12px;color:rgba(255,255,255,0.3);text-transform:uppercase;letter-spacing:0.08em;margin-bottom:10px;">🌀 Les Stades de Conscience</div>
+    <div style="background:rgba(255,255,255,0.03);border:1px solid rgba(255,255,255,0.07);border-radius:16px;overflow:hidden;margin-bottom:20px;">
+      ${consciousnessStages.map((s,i)=>`<div style="padding:12px 14px;${i>0?'border-top:1px solid rgba(255,255,255,0.05)':''};">
+        <div style="display:flex;align-items:center;gap:10px;"><div style="font-size:18px;">${s.emoji}</div><div style="flex:1;"><div style="display:flex;align-items:center;gap:6px;"><span style="font-size:10px;color:${s.color};font-weight:700;">Stade ${i+1}</span><span style="font-size:10px;color:rgba(255,255,255,0.2);">• ${s.timing}</span></div><div style="font-size:13px;font-weight:500;margin-top:1px;">${s.name}</div></div></div>
+        <div style="font-size:11px;color:rgba(255,255,255,0.4);line-height:1.6;margin-top:6px;padding-left:28px;">${s.description.slice(0,100)}…</div>
+      </div>`).join('')}
+    </div>
+    <div style="background:linear-gradient(135deg,rgba(124,58,237,0.08),rgba(6,182,212,0.04));border:1px solid rgba(124,58,237,0.15);border-radius:16px;padding:18px;margin-bottom:16px;">
+      <div style="font-size:14px;font-weight:600;margin-bottom:8px;">À propos</div>
+      <div style="font-size:12px;color:rgba(255,255,255,0.4);line-height:1.8;">Techniques issues de traditions millénaires et de la recherche scientifique moderne. De la médecine intégrative à la sagesse tibétaine, chaque souffle est une invitation à explorer la conscience.</div>
+    </div>
+    <div style="font-size:11px;color:rgba(255,255,255,0.2);line-height:1.8;text-align:center;">Sources : Hatha Yoga Pradipika • Mandukya Upanishad • HeartMath Institute • Dr Weil • Dr Huberman • Stanislav Grof • Wim Hof • Richard Davidson Lab</div>
+  </div>`;
+}
+
+// ═══════════════════════════════════════════
+// TIMER ENGINE
+// ═══════════════════════════════════════════
+let lastPhaseIdx=-1;
+
+function startTimer(){
+  if(timerInt)clearInterval(timerInt);
+  lastPhaseIdx=-1;
+  timerInt=setInterval(()=>{
+    const tech=S.timerTech;
+    const phase=tech.phases[S.timerPhaseIdx];
+
+    // Phase change cues
+    if(S.timerPhaseIdx!==lastPhaseIdx){
+      lastPhaseIdx=S.timerPhaseIdx;
+      if(S.soundCues) playCueForPhase(phase.label);
+      if(S.vibration&&navigator.vibrate){
+        const l=phase.label.toLowerCase();
+        if(l.includes('inspire'))navigator.vibrate([60]);
+        else if(l.includes('expire'))navigator.vibrate([30,30,30]);
+        else navigator.vibrate([100]);
+      }
+    }
+
+    S.timerElapsed+=0.1;
+    if(S.timerElapsed>=phase.duration){
+      const ni=S.timerPhaseIdx+1;
+      if(ni>=tech.phases.length){
+        if(S.timerCycle>=tech.cycles){
+          clearInterval(timerInt);timerInt=null;
+          S.timerRunning=false;S.timerDone=true;S.timerElapsed=0;
+          if(S.soundCues)Audio_.cueSessionEnd();
+          if(S.vibration&&navigator.vibrate)navigator.vibrate([100,50,100,50,200]);
+          renderPage('timer');return;
+        }
+        // Cycle end
+        if(S.soundCues)Audio_.cueCycleEnd();
+        if(S.vibration&&navigator.vibrate)navigator.vibrate([80,40,80]);
+        S.timerCycle++;S.timerPhaseIdx=0;S.timerElapsed=0;
+      } else {S.timerPhaseIdx=ni;S.timerElapsed=0;}
+      renderPage('timer');return;
+    }
+    // Lightweight update
+    const num=document.getElementById('orb-num');
+    if(num){const rem=Math.max(0,Math.ceil(phase.duration-S.timerElapsed));num.textContent=rem;}
+  },100);
+}
+
+function stopTimer(){if(timerInt){clearInterval(timerInt);timerInt=null;}}
+
+// ═══════════════════════════════════════════
+// EVENTS
+// ═══════════════════════════════════════════
+function bindPageEvents(p){
+  if(p==='home'){
+    document.querySelectorAll('.filter-pill').forEach(b=>b.addEventListener('click',()=>{S.filter=b.dataset.filter;renderPage('home');}));
+    document.querySelectorAll('.tech-card').forEach(c=>c.addEventListener('click',()=>{
+      const tech=techniques.find(t=>t.id===c.dataset.tech);
+      S.timerTech=tech;S.timerRunning=false;S.timerPhaseIdx=0;S.timerElapsed=0;S.timerCycle=1;S.timerDone=false;S.timerTab='timer';S.feltStages=[];lastPhaseIdx=-1;
+      stopTimer();goPage('timer');
+    }));
+    document.querySelectorAll('.program-card').forEach(c=>c.addEventListener('click',()=>showProgramModal(PROGRAMS.find(p=>p.id===c.dataset.prog))));
+  }
+
+  if(p==='timer'){
+    const back=document.getElementById('back-timer');
+    if(back)back.addEventListener('click',()=>{stopTimer();goPage('home');});
+    document.querySelectorAll('.timer-tab').forEach(b=>b.addEventListener('click',()=>{S.timerTab=b.dataset.ttab;renderPage('timer');}));
+    const tog=document.getElementById('toggle-timer');
+    if(tog)tog.addEventListener('click',()=>{
+      // Unlock audio on first interaction
+      if(!S.timerRunning){S.timerRunning=true;renderPage('timer');startTimer();}
+      else{stopTimer();S.timerRunning=false;renderPage('timer');}
+    });
+    const rst=document.getElementById('reset-timer');
+    if(rst)rst.addEventListener('click',()=>{stopTimer();S.timerRunning=false;S.timerPhaseIdx=0;S.timerElapsed=0;S.timerCycle=1;S.timerDone=false;S.feltStages=[];lastPhaseIdx=-1;renderPage('timer');});
+    const save=document.getElementById('save-session');
+    if(save)save.addEventListener('click',()=>{const tech=S.timerTech;const dur=Math.round(tech.phases.reduce((a,p)=>a+p.duration,0)*tech.cycles/60);logSession(tech.id,tech.cycles,dur,S.feltStages||[]);showToast('Session sauvegardée 🌟');});
+    document.querySelectorAll('.stage-card').forEach(c=>c.addEventListener('click',()=>{const i=parseInt(c.dataset.si);S.stageOpen[i]=!S.stageOpen[i];renderPage('timer');}));
+    document.querySelectorAll('.stage-felt').forEach(b=>b.addEventListener('click',()=>{const i=parseInt(b.dataset.felt);if(!S.feltStages)S.feltStages=[];const idx=S.feltStages.indexOf(i);if(idx>=0)S.feltStages.splice(idx,1);else S.feltStages.push(i);renderPage('timer');}));
+    const tc=document.getElementById('toggle-cues');
+    if(tc)tc.addEventListener('click',()=>{S.soundCues=!S.soundCues;DB.set('soundCues',S.soundCues);renderPage('timer');});
+    const tv=document.getElementById('toggle-vib');
+    if(tv)tv.addEventListener('click',()=>{S.vibration=!S.vibration;DB.set('vibration',S.vibration);renderPage('timer');});
+  }
+
+  if(p==='sounds'){
+    const vol=document.getElementById('vol-slider');
+    if(vol)vol.addEventListener('input',()=>{S.soundVolume=parseFloat(vol.value);DB.set('volume',S.soundVolume);Audio_.setVolume(S.soundVolume);renderPage('sounds');});
+    document.querySelectorAll('.sound-btn').forEach(b=>b.addEventListener('click',()=>{
+      const bin=BINAURALS.find(x=>x.id===b.dataset.sound);
+      if(bin.isOM){Audio_.startOM();S.activeSound=bin.label;}
+      else if(bin.isSolfeggio){Audio_.playSolfeggio(bin.base);S.activeSound=bin.label;setTimeout(()=>{if(S.activeSound===bin.label){S.activeSound=null;renderPage('sounds');}},8000);}
+      else{Audio_.startBinaural(bin.base,bin.hz,bin.label);S.activeSound=bin.label;}
+      renderPage('sounds');
+    }));
+    document.querySelectorAll('.noise-btn').forEach(b=>b.addEventListener('click',()=>{const n=NOISES.find(x=>x.id===b.dataset.noise);Audio_.startNoise(n.id);S.activeSound=n.label;renderPage('sounds');}));
+    document.querySelectorAll('.bowl-btn').forEach(b=>b.addEventListener('click',()=>{Audio_.playBowl(parseInt(b.dataset.bowl));showToast(`Bol ${b.dataset.bowl}Hz 🔔`);}));
+    const ss=document.getElementById('stop-sound');if(ss)ss.addEventListener('click',()=>{Audio_.stopAll();S.activeSound=null;renderPage('sounds');});
+    const sa=document.getElementById('stop-all');if(sa)sa.addEventListener('click',()=>{Audio_.stopAll();S.activeSound=null;renderPage('sounds');});
+  }
+
+  if(p==='profile'){
+    const tn=document.getElementById('toggle-notif');
+    if(tn)tn.addEventListener('click',()=>{const v=!(DB.get('notif')??false);DB.set('notif',v);renderPage('profile');if(v&&'Notification' in window)Notification.requestPermission();});
+    const pc=document.getElementById('pref-cues');
+    if(pc)pc.addEventListener('click',()=>{S.soundCues=!S.soundCues;DB.set('soundCues',S.soundCues);renderPage('profile');});
+    const pv=document.getElementById('pref-vib');
+    if(pv)pv.addEventListener('click',()=>{S.vibration=!S.vibration;DB.set('vibration',S.vibration);renderPage('profile');});
+  }
+}
+
+// ═══════════════════════════════════════════
+// PROGRAM MODAL
+// ═══════════════════════════════════════════
+function showProgramModal(prog){
+  const backdrop=document.createElement('div');
+  backdrop.className='modal-backdrop';
+  backdrop.innerHTML=`<div class="modal-sheet"><div class="modal-handle"></div><div style="font-size:28px;margin-bottom:8px;">${prog.emoji}</div><div style="font-size:20px;font-weight:700;font-family:'Cormorant Garamond',serif;margin-bottom:4px;">${prog.label}</div><div style="font-size:13px;color:rgba(255,255,255,0.4);margin-bottom:20px;">${prog.desc}</div><div style="display:flex;flex-direction:column;gap:8px;margin-bottom:20px;">${prog.days.map((d,i)=>{const t=techniques.find(x=>x.id===d.tech)||{name:d.tech,emoji:'🧘',color:'#7B6CF6',accent:'#A78BFA'};return`<div style="background:${i===0?t.color+'18':'rgba(255,255,255,0.04)'};border:1px solid ${i===0?t.color+'40':'rgba(255,255,255,0.08)'};border-radius:14px;padding:12px 14px;display:flex;gap:12px;align-items:center;"><div style="width:28px;height:28px;border-radius:50%;background:${t.color}22;border:1px solid ${t.color}44;display:flex;align-items:center;justify-content:center;font-size:11px;font-weight:700;color:${t.color};flex-shrink:0;">J${d.day}</div><div style="flex:1;min-width:0;"><div style="font-size:13px;font-weight:500;">${t.emoji} ${t.name}</div><div style="font-size:11px;color:rgba(255,255,255,0.35);margin-top:1px;">${d.note}</div></div></div>`;}).join('')}</div><button class="btn start-prog" style="width:100%;background:${prog.color};border-radius:16px;padding:14px;color:#fff;font-size:15px;font-weight:700;">Commencer Jour 1</button></div>`;
+  backdrop.addEventListener('click',e=>{if(e.target===backdrop)backdrop.remove();});
+  backdrop.querySelector('.start-prog').addEventListener('click',()=>{backdrop.remove();const d=prog.days[0];const tech=techniques.find(t=>t.id===d.tech);if(tech){S.timerTech=tech;S.timerRunning=false;S.timerPhaseIdx=0;S.timerElapsed=0;S.timerCycle=1;S.timerDone=false;S.timerTab='timer';S.feltStages=[];lastPhaseIdx=-1;stopTimer();goPage('timer');}});
+  document.body.appendChild(backdrop);
+}
+
+// ═══════════════════════════════════════════
+// TOAST
+// ═══════════════════════════════════════════
+function showToast(msg){
+  const t=document.createElement('div');
+  t.style.cssText='position:fixed;top:calc(var(--safe-top)+20px);left:50%;transform:translateX(-50%);background:rgba(20,20,40,0.95);border:1px solid rgba(255,255,255,0.15);border-radius:12px;padding:10px 18px;font-size:13px;color:#fff;z-index:500;backdrop-filter:blur(10px);white-space:nowrap;';
+  t.textContent=msg;document.body.appendChild(t);setTimeout(()=>t.remove(),2500);
+}
+
+// ═══════════════════════════════════════════
+// NAV & SW
+// ═══════════════════════════════════════════
+document.querySelectorAll('.nav-btn').forEach(btn=>btn.addEventListener('click',()=>goPage(btn.dataset.page)));
+if('serviceWorker' in navigator)navigator.serviceWorker.register('./sw.js').catch(()=>{});
+
+// ═══════════════════════════════════════════
+// INIT
+// ═══════════════════════════════════════════
+Audio_.setVolume(S.soundVolume);
+renderPage('home');
+</script>
+</body>
+</html>
